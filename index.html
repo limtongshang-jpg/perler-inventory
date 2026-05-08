@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>拼豆库存管理</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#f5f5f0;--card:#fff;--text:#333;--sub:#888;--border:#e0e0d8;
+  --tab-active:#ff6b4a;--accent:#ff6b4a;
+  --success:#4caf50;--danger:#e53935;--warn:#ff9800;
+}
+body{font-family:-apple-system,'PingFang SC','Helvetica Neue',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;min-height:100vh}
+
+.header{background:var(--card);padding:16px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.header h1{font-size:18px;font-weight:600;text-align:center;color:var(--text)}
+.header .subtitle{text-align:center;font-size:12px;color:var(--sub);margin-top:2px}
+
+.tabs{display:flex;gap:0;background:var(--card);border-bottom:3px solid var(--border);position:sticky;top:57px;z-index:99;overflow-x:auto}
+.tab{flex:1;min-width:90px;padding:12px 8px;text-align:center;font-size:13px;font-weight:500;color:var(--sub);background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-3px;cursor:pointer;white-space:nowrap;transition:all .2s}
+.tab.active{color:var(--tab-active);border-bottom-color:var(--tab-active)}
+.tab .count{display:block;font-size:11px;margin-top:2px;font-weight:400}
+
+.search-bar{padding:10px 16px;background:var(--card);border-bottom:1px solid var(--border);display:flex;gap:8px}
+.search-bar input{flex:1;padding:8px 12px;border:1px solid var(--border);border-radius:20px;font-size:13px;outline:none;background:#fafafa}
+
+.stats{display:flex;gap:8px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--border);overflow-x:auto}
+.stat-chip{flex-shrink:0;padding:6px 14px;border-radius:16px;font-size:12px;background:#f0f0ea;color:var(--sub);white-space:nowrap}
+.stat-chip .num{font-weight:600;color:var(--text)}
+
+.container{padding:12px}
+.color-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
+
+.card{background:var(--card);border-radius:10px;border:1px solid var(--border);overflow:hidden;display:flex;flex-direction:column}
+.swatch{width:100%;height:40px;position:relative}
+.swatch::after{content:'';position:absolute;inset:0;border-radius:0 0 9px 9px;border-bottom:1px solid rgba(0,0,0,.06)}
+
+.card-body{display:flex;align-items:center;height:44px;padding:0 8px;cursor:pointer}
+.card-body .swatch-small{width:28px;height:28px;border-radius:6px;flex-shrink:0;border:1px solid rgba(0,0,0,.08);margin-right:8px}
+.card-body .info{flex:1;min-width:0}
+.code{font-size:13px;font-weight:600;color:var(--text);letter-spacing:.3px}
+.qty{font-size:11px;color:var(--sub);display:flex;align-items:center;justify-content:space-between}
+.qty-num{font-weight:600;color:var(--text);font-size:14px}
+.low-stock .qty-num,.low-stock .code{color:var(--danger)}
+.out-of-stock{opacity:.42}
+.out-of-stock .swatch-small{filter:grayscale(.7)}
+
+.edit-row{display:none;border-top:1px solid var(--border);padding:8px;background:#fafaf8}
+.card.expanded .edit-row{display:block}
+.edit-controls{display:flex;align-items:center;gap:5px;justify-content:center}
+.btn-circle{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--border);background:#fff;font-size:17px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--sub);transition:all .15s;user-select:none;-webkit-user-select:none}
+.btn-circle:active{transform:scale(.92)}
+.btn-circle.add{border-color:var(--success);color:var(--success)}
+.btn-circle.sub{border-color:var(--danger);color:var(--danger)}
+.edit-input{width:54px;text-align:center;padding:5px;border:1px solid var(--border);border-radius:7px;font-size:15px;font-weight:600;outline:none;background:#fff}
+.edit-input:focus{border-color:var(--accent)}
+
+.section-header{grid-column:1/-1;padding:10px 4px 4px;font-size:15px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:8px}
+.section-header .letter{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;flex-shrink:0}
+.section-header .desc{font-size:12px;color:var(--sub);font-weight:400;margin-left:auto}
+
+.empty-state{grid-column:1/-1;text-align:center;padding:40px 16px;color:var(--sub);font-size:13px}
+
+.bottom-actions{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--border);padding:10px 16px;display:flex;gap:8px;z-index:200;box-shadow:0 -2px 10px rgba(0,0,0,.06)}
+.bottom-actions button{flex:1;padding:10px;border-radius:10px;border:1.5px solid var(--border);font-size:13px;font-weight:500;cursor:pointer;background:#fff;color:var(--text)}
+.bottom-actions button:active{transform:scale(.97)}
+.bottom-actions .btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.bottom-actions .btn-save{background:var(--success);color:#fff;border-color:var(--success)}
+
+body.has-bottom{padding-bottom:70px}
+
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:300;align-items:center;justify-content:center}
+.modal-overlay.show{display:flex}
+.modal{background:var(--card);border-radius:14px;width:90%;max-width:380px;padding:20px;max-height:80vh;overflow-y:auto}
+.modal h3{font-size:16px;font-weight:600;margin-bottom:12px}
+.modal p{font-size:13px;color:var(--sub);line-height:1.7}
+.modal-btns{display:flex;gap:10px;margin-top:16px}
+.modal-btns button{flex:1;padding:10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;font-weight:500;cursor:pointer;background:#fff}
+.modal-btns .ok{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.toast{position:fixed;top:60px;left:50%;transform:translateX(-50%) translateY(-20px);opacity:0;background:rgba(51,51,51,.92);color:#fff;padding:8px 20px;border-radius:20px;font-size:13px;z-index:400;transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>拼豆库存管理</h1>
+  <div class="subtitle">MARD 221色 + L高透 + P珠光</div>
+</div>
+
+<div class="tabs" id="tabs"></div>
+
+<div class="search-bar">
+  <input type="text" id="searchInput" placeholder="搜索色号..." oninput="renderGrid()">
+</div>
+
+<div class="stats" id="statsBar"></div>
+
+<div class="container"><div class="color-grid" id="grid"></div></div>
+
+<div class="bottom-actions" id="bottomBar">
+  <button onclick="showQuickAdd()">+ 补货</button>
+  <button onclick="exportData()">导出/导入</button>
+  <button class="btn-primary" onclick="saveAll()">保存</button>
+</div>
+
+<div class="modal-overlay" id="modalOverlay"><div class="modal" id="modalContent"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ======== 完整色卡数据 ========
+// MARD 221色（A~H + M，共9系列）
+const MARD = [
+  // A系列 黄橙色调 26色
+  {c:'#FAF4C8'},{c:'#FFFFD5'},{c:'#FEFF8B'},{c:'#FBED56'},{c:'#F4D738'},
+  {c:'#FEAC4C'},{c:'#FE8B4C'},{c:'#FFDA45'},{c:'#FF995B'},{c:'#F77C31'},
+  {c:'#FFDD99'},{c:'#FE9F72'},{c:'#FFC365'},{c:'#FD543D'},{c:'#FFF365'},
+  {c:'#FFFF9F'},{c:'#FFE36E'},{c:'#FEBE7D'},{c:'#FD7C72'},{c:'#FFD568'},
+  {c:'#FFE395'},{c:'#F4F57D'},{c:'#E6C9B7'},{c:'#F7F8A2'},{c:'#FFD67D'},
+  {c:'#FFC830'},
+  // B系列 绿色调 32色
+  {c:'#E6EE31'},{c:'#63F347'},{c:'#9EF780'},{c:'#5DE035'},{c:'#35E352'},
+  {c:'#65E2A6'},{c:'#3DAF80'},{c:'#1C9C4F'},{c:'#27523A'},{c:'#95D3C2'},
+  {c:'#5D722A'},{c:'#166F41'},{c:'#CAEB7B'},{c:'#ADE946'},{c:'#2E5132'},
+  {c:'#C5ED9C'},{c:'#9BB13A'},{c:'#E6EE49'},{c:'#24B88C'},{c:'#C2F0CC'},
+  {c:'#156A6B'},{c:'#0B3C43'},{c:'#303A21'},{c:'#EEFCA5'},{c:'#4E846D'},
+  {c:'#8D7A35'},{c:'#CCE1AF'},{c:'#9EE5B9'},{c:'#C5E254'},{c:'#E2FCB1'},
+  {c:'#B0E792'},{c:'#9CAB5A'},
+  // C系列 蓝青色调 29色
+  {c:'#E8FFE7'},{c:'#A9F9FC'},{c:'#A0E2FB'},{c:'#41CCFF'},{c:'#01ACEB'},
+  {c:'#50AAF0'},{c:'#3677D2'},{c:'#0F54C0'},{c:'#324BCA'},{c:'#3EBCE2'},
+  {c:'#28DDDE'},{c:'#1C334D'},{c:'#CDE8FF'},{c:'#D5FDFF'},{c:'#22C4C6'},
+  {c:'#1557A8'},{c:'#04D1F6'},{c:'#1D3344'},{c:'#1887A2'},{c:'#176DAF'},
+  {c:'#BEDDFF'},{c:'#67B4BE'},{c:'#C8E2FF'},{c:'#7CC4FF'},{c:'#A9E5E5'},
+  {c:'#3CAED8'},{c:'#D3DFFA'},{c:'#BBCFED'},{c:'#34488E'},
+  // D系列 紫蓝色调 26色
+  {c:'#AEB4F2'},{c:'#858EDD'},{c:'#2F54AF'},{c:'#182A84'},{c:'#B843C5'},
+  {c:'#AC7BDE'},{c:'#8854B3'},{c:'#E2D3FF'},{c:'#D5B9F8'},{c:'#361851'},
+  {c:'#B9BAE1'},{c:'#DE9AD4'},{c:'#B90095'},{c:'#8B279B'},{c:'#2F1F90'},
+  {c:'#E3E1EE'},{c:'#C4D4F6'},{c:'#A45EC7'},{c:'#D8C3D7'},{c:'#9C32B2'},
+  {c:'#9A009B'},{c:'#333A95'},{c:'#EBDAFC'},{c:'#7786E5'},{c:'#494FC7'},
+  {c:'#DFC2F8'},
+  // E系列 粉红色调 24色
+  {c:'#FDD3CC'},{c:'#FEC0DF'},{c:'#FFB7E7'},{c:'#E8649E'},{c:'#F551A2'},
+  {c:'#F13D74'},{c:'#C63478'},{c:'#FFDBE9'},{c:'#E970CC'},{c:'#D33793'},
+  {c:'#FCDDD2'},{c:'#F78FC3'},{c:'#B5006D'},{c:'#FFD1BA'},{c:'#F8C7C9'},
+  {c:'#FFF3EB'},{c:'#FFE2EA'},{c:'#FFC7DB'},{c:'#FEBAD5'},{c:'#D8C7D1'},
+  {c:'#BD9DA1'},{c:'#B785A1'},{c:'#937A8D'},{c:'#E1BCE8'},
+  // F系列 红色调 25色
+  {c:'#FD957B'},{c:'#FC3D46'},{c:'#F74941'},{c:'#FC283C'},{c:'#E7002F'},
+  {c:'#943630'},{c:'#971937'},{c:'#BC0028'},{c:'#E2677A'},{c:'#8A4526'},
+  {c:'#5A2121'},{c:'#FD4E6A'},{c:'#F35744'},{c:'#FFA9AD'},{c:'#D30022'},
+  {c:'#FEC2A6'},{c:'#E69C79'},{c:'#D37C46'},{c:'#C1444A'},{c:'#CD9391'},
+  {c:'#F7B4C6'},{c:'#FDC0D0'},{c:'#F67E66'},{c:'#E698AA'},{c:'#E54B4F'},
+  // G系列 橙棕色调 21色
+  {c:'#FFE2CE'},{c:'#FFC4AA'},{c:'#F4C3A5'},{c:'#E1B383'},{c:'#EDB045'},
+  {c:'#E99C17'},{c:'#9D5B3E'},{c:'#753832'},{c:'#E6B483'},{c:'#D98C39'},
+  {c:'#E0C593'},{c:'#FFC890'},{c:'#B7714A'},{c:'#8D614C'},{c:'#FCF9E0'},
+  {c:'#F2D9BA'},{c:'#78524B'},{c:'#FFE4CC'},{c:'#E07935'},{c:'#A94023'},
+  {c:'#B88558'},
+  // H系列 黑白灰调 23色（含特殊色）
+  {c:'#FDFBFF'},{c:'#FEFFFF'},{c:'#B6B1BA'},{c:'#89858C'},{c:'#48464E'},
+  {c:'#2F2B2F'},{c:'#000000'},{c:'#E7D6DC'},{c:'#EDEDED'},{c:'#EEE9EA'},
+  {c:'#CECDD5'},{c:'#FFF5ED'},{c:'#F5ECD2'},{c:'#CFD7D3'},{c:'#98A6A8'},
+  {c:'#1D1414'},{c:'#F1EDED'},{c:'#FFFDF0'},{c:'#F6EFE2'},{c:'#949FA3'},
+  {c:'#FFFBE1'},{c:'#CACAD4'},{c:'#9A9D94'},
+  // M系列 莫兰迪调 15色
+  {c:'#BCC6B8'},{c:'#8AA386'},{c:'#697D80'},{c:'#E3D2BC'},{c:'#D0CCAA'},
+  {c:'#B0A782'},{c:'#B4A497'},{c:'#B38281'},{c:'#A58767'},{c:'#C5B2BC'},
+  {c:'#9F7594'},{c:'#644749'},{c:'#D19066'},{c:'#C77362'},{c:'#757D78'},
+];
+
+// 按正确索引切分MARD数组到各系列
+// A=26, B=32, C=29, D=26, E=24, F=25, G=21, H=23, M=15
+function sliceColors(prefix,start,count){
+  return MARD.slice(start,start+count).map((m,i)=>({code:prefix+(i+1),c:m.c}));
+}
+const A_COLORS=sliceColors('A',0,26);
+const B_COLORS=sliceColors('B',26,32);
+const C_COLORS=sliceColors('C',58,29);
+const D_COLORS=sliceColors('D',87,26);
+const E_COLORS=sliceColors('E',113,24);
+const F_COLORS=sliceColors('F',137,25);
+const G_COLORS=sliceColors('G',162,21);
+const H_COLORS=sliceColors('H',183,23);
+const M_COLORS=sliceColors('M',206,15);
+
+// L系列 高透色
+const L_COLORS=[
+  {code:'L01',c:'rgba(255,255,255,.82)'},{code:'L02',c:'rgba(255,250,220,.72)'},{code:'L03',c:'rgba(255,255,140,.68)'},{code:'L04',c:'rgba(255,230,90,.68)'},
+  {code:'L05',c:'rgba(255,190,70,.68)'},{code:'L06',c:'rgba(255,150,55,.68)'},{code:'L07',c:'rgba(255,110,75,.68)'},{code:'L08',c:'rgba(255,85,75,.68)'},
+  {code:'L09',c:'rgba(255,130,140,.68)'},{code:'L10',c:'rgba(255,160,180,.68)'},{code:'L11',c:'rgba(225,110,160,.68)'},{code:'L12',c:'rgba(255,205,215,.68)'},
+  {code:'L13',c:'rgba(205,225,255,.68)'},{code:'L14',c:'rgba(160,210,255,.68)'},{code:'L15',c:'rgba(110,190,255,.68)'},{code:'L16',c:'rgba(85,160,230,.68)'},
+  {code:'L17',c:'rgba(155,235,205,.68)'},{code:'L18',c:'rgba(105,225,155,.68)'},{code:'L19',c:'rgba(185,245,135,.68)'},{code:'L20',c:'rgba(225,260,150,.68)'},
+  {code:'L21',c:'rgba(205,185,260,.68)'},{code:'L22',c:'rgba(185,170,225,.68)'},{code:'L23',c:'rgba(225,205,185,.68)'},{code:'L24',c:'rgba(205,175,145,.68)'},
+];
+
+// P系列 珠光色
+const P_COLORS=[
+  {code:'P01',c:'#FFFEF0'},{code:'P02',c:'#FFF8DC'},{code:'P03',c:'#FFEFD5'},{code:'P04',c:'#FFFACD'},{code:'P05',c:'#FFE4B5'},
+  {code:'P06',c:'#FFDAB9'},{code:'P07',c:'#FFE4E1'},{code:'P08',c:'#FFC0CB'},{code:'P09',c:'#FFB6C1'},{code:'P10',c:'#FF69B4'},
+  {code:'P11',c:'#DB7093'},{code:'P12',c:'#E6E6FA'},{code:'P13',c:'#DDA0DD'},{code:'P14',c:'#EE82EE'},{code:'P15',c:'#DA70D6'},
+  {code:'P16',c:'#BA55D3'},{code:'P17',c:'#E0FFFF'},{code:'P18',c:'#AFEEEE'},{code:'P19',c:'#B0E0E6'},{code:'P20',c:'#ADD8E6'},
+  {code:'P21',c:'#87CEEB'},{code:'P22',c:'#E0FFF0'},{code:'P23',c:'#98FB98'},{code:'P24',c:'#F0FFF0'},{code:'P25',c:'#FFFFF0'},
+  {code:'P26',c:'#F5F5DC'},{code:'P27',c:'#FAFAD2'},{code:'P28',c:'#FFF8DC'},{code:'P29',c:'#FFEBCD'},{code:'P30',c:'#FFE4C4'},
+];
+
+// 所有系列定义
+const ALL_SERIES=[
+  {id:'mard_a',label:'MARD A 黄橙',colors:A_COLORS,letter:'A'},
+  {id:'mard_b',label:'MARD B 绿色',colors:B_COLORS,letter:'B'},
+  {id:'mard_c',label:'MARD C 蓝青',colors:C_COLORS,letter:'C'},
+  {id:'mard_d',label:'MARD D 紫蓝',colors:D_COLORS,letter:'D'},
+  {id:'mard_e',label:'MARD E 粉红',colors:E_COLORS,letter:'E'},
+  {id:'mard_f',label:'MARD F 红色',colors:F_COLORS,letter:'F'},
+  {id:'mard_g',label:'MARD G 橙棕',colors:G_COLORS,letter:'G'},
+  {id:'mard_h',label:'MARD H 灰调',colors:H_COLORS,letter:'H'},
+  {id:'mard_m',label:'MARD M 莫兰迪',colors:M_COLORS,letter:'M'},
+  {id:'lseries',label:'L 高透色',colors:L_COLORS,letter:'L'},
+  {id:'pseries',label:'P 珠光色',colors:P_COLORS,letter:'P'},
+];
+
+let currentTab='mard_a';
+let inventory={};
+let expandedCard=null;
+
+function init(){ loadInventory(); renderTabs(); renderStats(); renderGrid(); document.body.classList.add('has-bottom'); }
+function getStorageKey(){ return 'perler_inventory_v4'; }
+
+function loadInventory(){ try{ const r=localStorage.getItem(getStorageKey()); if(r) inventory=JSON.parse(r); }catch(e){} }
+function saveInventory(){ localStorage.setItem(getStorageKey(),JSON.stringify(inventory)); }
+
+function renderTabs(){
+  document.getElementById('tabs').innerHTML=ALL_SERIES.map(s=>{
+    const cnt=s.colors.filter(c=>(inventory[c.code]||0)>0).length;
+    return `<button class="tab${s.id===currentTab?' active':''}" onclick="switchTab('${s.id}')">${s.label}<span class="count">${cnt}/${s.colors.length}</span></button>`;
+  }).join('');
+}
+
+function switchTab(id){ currentTab=id; expandedCard=null; renderTabs(); renderGrid(); }
+
+function renderStats(){
+  let total=0,hasStock=0,low=0,out=0;
+  const cur=ALL_SERIES.find(s=>s.id===currentTab)?.colors||[];
+  cur.forEach(c=>{ const q=inventory[c.code]||0; total+=q; if(q>0)hasStock++; else out++; if(q>0&&q<=100)low++; });
+  document.getElementById('statsBar').innerHTML=
+    `<div class="stat-chip">总存量 <span class="num">${total.toLocaleString()}</span></div>`+
+    `<div class="stat-chip">有库存 <span class="num">${hasStock}</span></div>`+
+    `<div class="stat-chip">低存(&lt;100) <span class="num">${low}</span></div>`+
+    `<div class="stat-chip">缺货 <span class="num">${out}</span></div>`;
+}
+
+// 字母对应的header颜色
+const LETTER_COLORS={
+  A:'#F4D738',B:'#63F347',C:'#41CCFF',D:'#B843C5',E:'#F551A2',
+  F:'#E7002F',G:'#EDB045',H:'#666666',M:'#B4A497',L:'#87CEEE',P:'#EE82EE',
+};
+// 字母对应的描述
+const LETTER_DESC={A:'黄橙26色',B:'绿色32色',C:'蓝青29色',D:'紫蓝26色',E:'粉红24色',F:'红色25色',G:'橙棕21色',H:'灰调23色',M:'莫兰迪15色',L:'高透24色',P:'珠光30色'};
+
+function renderGrid(){
+  const series=ALL_SERIES.find(s=>s.id===currentTab);
+  if(!series)return;
+  
+  const q=(document.getElementById('searchInput').value||'').trim().toUpperCase();
+  let colors=series.colors;
+  if(q) colors=colors.filter(c=>c.code.includes(q));
+  
+  const letter=series.letter;
+  const lColor=LETTER_COLORS[letter]||'#999';
+  const lDesc=LETTER_DESC[letter]||'';
+
+  let html=`<div class="section-header"><span class="letter" style="background:${lColor}">${letter}</span>${series.label}<span class="desc">${lDesc}</span></div>`;
+
+  colors.forEach(c=>{
+    const qty=inventory[c.code]||0;
+    const isLow=qty>0&&qty<=100;
+    const isOut=qty<=0;
+    const cls=[isOut?'out-of-stock':'',isLow?'low-stock':'',expandedCard===c.code?'expanded':''].filter(Boolean).join(' ');
+    
+    html+=`
+      <div class="card ${cls}">
+        <div class="card-body" onclick="toggleCard('${c.code}')">
+          <div class="swatch-small" style="background:${c.c}"></div>
+          <div class="info">
+            <div class="code">${c.code}</div>
+            <div class="qty"><span class="qty-num">${qty}</span><span style="font-size:10px;color:${isOut?'#e53935':isLow?'#ff9800':'#aaa'}">${isOut?':缺':isLow?':低':''}</span></div>
+          </div>
+        </div>
+        <div class="edit-row">
+          <div class="edit-controls">
+            <button class="btn-circle sub" onclick="adjustQty('${c.code}',-10,event)">-10</button>
+            <button class="btn-circle sub" onclick="adjustQty('${c.code}',-1,event)">-</button>
+            <input type="number" class="edit-input" id="inp_${c.code}" value="${qty}" onchange="setQty('${c.code}',this.value)">
+            <button class="btn-circle add" onclick="adjustQty('${c.code}',1,event)">+</button>
+            <button class="btn-circle add" onclick="adjustQty('${c.code}',10,event)">+10</button>
+          </div>
+        </div>
+      </div>`;
+  });
+
+  if(colors.length===0) html=`<div class="section-header"><span class="letter" style="background:${lColor}">${letter}</span>${series.label}</div><div class="empty-state">没有匹配的色号</div>`;
+  
+  document.getElementById('grid').innerHTML=html;
+  renderStats();
+}
+
+function toggleCard(code){
+  expandedCard=(expandedCard===code)?null:code;
+  renderGrid();
+  if(expandedCard===code) setTimeout(()=>{ const el=document.getElementById('inp_'+code); if(el)el.select(); },100);
+}
+
+function adjustQty(code,delta,ev){
+  ev.stopPropagation();
+  inventory[code]=Math.max(0,(inventory[code]||0)+delta);
+  saveInventory();
+  renderGrid();
+  showToast(`${code} → ${inventory[code]}`);
+}
+
+function setQty(code,val){
+  inventory[code]=Math.max(0,parseInt(val)||0);
+  saveInventory();
+  renderGrid();
+}
+
+function showQuickAdd(){
+  showModal(`
+    <h3>批量补货</h3>
+    <p style="margin-bottom:8px">格式：<b>色号 数量</b>，每行一个</p>
+    <textarea id="bulkInput" rows="8" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:monospace;resize:vertical" placeholder="A1 500&#10;A2 300&#10;B5 1000&#10;L05 200"></textarea>
+    <div class="modal-btns"><button onclick="closeModal()">取消</button><button class="ok" onclick="doBulkAdd()">确认补入</button></div>
+  `);
+}
+
+function doBulkAdd(){
+  const t=document.getElementById('bulkInput').value.trim(); if(!t){ closeModal();return; }
+  let cnt=0;
+  t.split('\n').forEach(line=>{
+    const p=line.trim().split(/\s+/); if(p.length<2)return;
+    const code=p[0].toUpperCase(),amt=parseInt(p[1])||0;
+    if(amt>0&&code){ inventory[code]=(inventory[code]||0)+amt; cnt++; }
+  });
+  saveInventory(); closeModal(); renderGrid(); showToast(`已补入 ${cnt} 个色号`);
+}
+
+function exportData(){
+  const d=JSON.stringify(inventory,null,2);
+  showModal(`
+    <h3>数据管理</h3>
+    <p>复制 JSON 备份 / 粘贴导入：</p>
+    <textarea id="expTA" readonly rows="6" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:11px;font-family:monospace;resize:vertical;background:#fafafa;margin-bottom:8px">${d.replace(/</g,'&lt;')}</textarea>
+    <p style="margin-bottom:8px;font-size:12px">或粘贴导入数据：</p>
+    <textarea id="impTA" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:11px;font-family:monospace;resize:vertical" placeholder='{"A1":500}'></textarea>
+    <div class="modal-btns"><button onclick="copyExp()">复制备份</button><button onclick="doImp()">确认导入</button></div>
+  `);
+}
+function copyExp(){ try{ navigator.clipboard.writeText(document.getElementById('expTA').value); showToast('已复制'); }catch(e){ showToast('复制失败'); } }
+function doImp(){ try{ const d=JSON.parse(document.getElementById('impTA').value); inventory=d; saveInventory(); closeModal(); renderGrid(); showToast('导入成功'); }catch(e){ alert('格式错误:'+e.message); } }
+
+function saveAll(){ saveInventory(); showToast('已保存'); }
+
+function showModal(h){ document.getElementById('modalContent').innerHTML=h; document.getElementById('modalOverlay').classList.add('show'); }
+function closeModal(){ document.getElementById('modalOverlay').classList.remove('show'); }
+document.getElementById('modalOverlay').addEventListener('click',function(e){ if(e.target===this)closeModal(); });
+function showToast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._timer); t._timer=setTimeout(()=>t.classList.remove('show'),1600); }
+document.addEventListener('click',function(e){ if(expandedCard&&!e.target.closest('.card')){ expandedCard=null; renderGrid(); } });
+
+init();
+</script>
+</body>
+</html>
